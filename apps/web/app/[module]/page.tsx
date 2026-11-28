@@ -24,7 +24,19 @@ const modules:Record<string,{title:string,endpoint:string,fields:string[],descri
 const nav=[["dashboard","Overview",LayoutDashboard],["suppliers","Suppliers",Truck],["purchaseOrders","Purchase Orders",ShoppingCart],["goodsReceipts","Goods Receipts",PackageCheck],["inventory","Inventory",Boxes],["warehouses","Warehouses",Warehouse],["items","Items",PackageCheck],["boms","Bill of Materials",ClipboardList],["workOrders","Work Orders",Factory],["productionBatches","Production Batches",Boxes],["qualityInspections","Quality",ShieldCheck],["dispatches","Dispatch",Truck],["reports","Reports",BarChart3],["users","Users & Access",Settings]] as const;
 
 function getToken(){if(typeof window==="undefined")return "";return localStorage.getItem("ss_token")||""}
+function localRows(key:string){return JSON.parse(localStorage.getItem("ss_data_"+key)||"[]")}
+function saveRows(key:string,rows:any[]){localStorage.setItem("ss_data_"+key,JSON.stringify(rows))}
 async function api(path:string,options:RequestInit={}) {
+ if(getToken()==="local-session"){
+  const [endpoint,query]=path.split("?");const method=(options.method||"GET").toUpperCase();
+  if(endpoint==="dashboard"){const keys=["suppliers","items","purchaseOrders","workOrders","productionBatches","dispatches"];const metrics:any={};keys.forEach(k=>metrics[k]=localRows(k).length);metrics.batches=metrics.productionBatches;metrics.lowStock=localRows("items").filter((x:any)=>Number(x.onHand||0)<=Number(x.reorderPoint||0)).length;return {metrics,recentMovements:localRows("inventory").slice(-8).reverse()}}
+  if(endpoint==="reports/inventory"){return localRows("items").map((i:any)=>({...i,onHand:localRows("inventory").filter((m:any)=>m.itemId===i.id).reduce((s:number,m:any)=>s+Number(m.quantity||0),0)}))}
+  const key=endpoint.split("/")[0];let rows=localRows(key);
+  if(method==="GET"){const q=new URLSearchParams(query||"").get("q")||"";return {data:rows.filter((r:any)=>!q||JSON.stringify(r).toLowerCase().includes(q.toLowerCase()))}}
+  if(method==="POST"){const body=JSON.parse(String(options.body||"{}"));const row={id:crypto.randomUUID(),...body,createdAt:new Date().toISOString()};rows.push(row);saveRows(key,rows);return row}
+  if(method==="DELETE"){const id=endpoint.split("/")[1];rows=rows.filter((r:any)=>r.id!==id);saveRows(key,rows);return null}
+  throw new Error("Unsupported action");
+ }
  const token=getToken(); const res=await fetch(`${API}/${path}`,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{ }),...(options.headers||{})},cache:"no-store"});
  if(res.status===401 && typeof window!=="undefined"){localStorage.removeItem("ss_token");}
  if(!res.ok){const body=await res.json().catch(()=>({}));throw new Error(body.error||`Request failed (${res.status})`)}
