@@ -21,4 +21,4 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - run: cd services/planning && pip install -r requirements.txt
-      - run: cd services/planning && pytest
+      - run: cd services/planning && python -m pytest
