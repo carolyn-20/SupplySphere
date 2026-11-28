@@ -1,0 +1,4 @@
+/apps/api/ @backend-maintainers
+/apps/web/ @frontend-maintainers
+/services/planning/ @planning-maintainers
+/prisma/ @database-maintainers

@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  PROCUREMENT
+  SUPPLIER
+  WAREHOUSE
+  PLANNER
+  QUALITY
+  FINANCE
+}
+
+enum OrderStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum WorkOrderStatus {
+  DRAFT
+  RESERVED
+  RELEASED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum QualityStatus {
+  PENDING
+  PASSED
+  FAILED
+  ON_HOLD
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(WAREHOUSE)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  email       String?
+  phone       String?
+  address     String?
+  leadTimeDays Int     @default(7)
+  rating      Float    @default(0)
+  active      Boolean  @default(true)
+  purchaseOrders PurchaseOrder[]
+  createdAt   DateTime @default(now())
+}
+
+model Warehouse {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  location  String?
+  bins      Bin[]
+  createdAt DateTime @default(now())
+}
+
+model Bin {
+  id          String @id @default(cuid())
+  code        String
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+  movements   StockMovement[]
+  @@unique([warehouseId, code])
+}
+
+model Item {
+  id          String @id @default(cuid())
+  sku         String @unique
+  name        String
+  description String?
+  unit        String @default("unit")
+  reorderPoint Float @default(0)
+  purchaseLines PurchaseOrderLine[]
+  movements   StockMovement[]
+  bomLines    BomLine[]
+  createdAt   DateTime @default(now())
+}
+
+model PurchaseOrder {
+  id          String @id @default(cuid())
+  number      String @unique
+  supplierId  String
+  supplier    Supplier @relation(fields: [supplierId], references: [id])
+  status      OrderStatus @default(DRAFT)
+  expectedAt  DateTime?
+  notes       String?
+  lines       PurchaseOrderLine[]
+  receipts    GoodsReceipt[]
+  createdAt   DateTime @default(now())
+}
+
+model PurchaseOrderLine {
+  id              String @id @default(cuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  itemId          String
+  item            Item @relation(fields: [itemId], references: [id])
+  quantity        Float
+  unitPrice       Float @default(0)
+}
+
+model GoodsReceipt {
+  id              String @id @default(cuid())
+  number          String @unique
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  receivedAt      DateTime @default(now())
+  reference       String?
+  movements       StockMovement[]
+}
+
+model StockMovement {
+  id            String @id @default(cuid())
+  itemId        String
+  item          Item @relation(fields: [itemId], references: [id])
+  binId         String?
+  bin           Bin? @relation(fields: [binId], references: [id])
+  receiptId     String?
+  receipt       GoodsReceipt? @relation(fields: [receiptId], references: [id])
+  workOrderId   String?
+  quantity      Float
+  movementType  String
+  reference     String?
+  createdAt     DateTime @default(now())
+  @@index([itemId, createdAt])
+}
+
+model BillOfMaterial {
+  id        String @id @default(cuid())
+  code      String @unique
+  productSku String
+  productName String
+  version   Int @default(1)
+  active    Boolean @default(true)
+  lines     BomLine[]
+  createdAt DateTime @default(now())
+}
+
+model BomLine {
+  id        String @id @default(cuid())
+  bomId     String
+  bom       BillOfMaterial @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      Item @relation(fields: [itemId], references: [id])
+  quantity  Float
+}
+
+model WorkOrder {
+  id          String @id @default(cuid())
+  number      String @unique
+  bomId       String
+  status      WorkOrderStatus @default(DRAFT)
+  plannedQty  Float
+  producedQty Float @default(0)
+  dueAt       DateTime?
+  notes       String?
+  reservations MaterialReservation[]
+  batches     ProductionBatch[]
+  createdAt   DateTime @default(now())
+}
+
+model MaterialReservation {
+  id          String @id @default(cuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  itemId      String
+  quantity    Float
+  status      String @default("RESERVED")
+}
+
+model ProductionBatch {
+  id          String @id @default(cuid())
+  number      String @unique
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
+  quantity    Float
+  status      String @default("QUARANTINE")
+  quality     QualityInspection[]
+  createdAt   DateTime @default(now())
+}
+
+model QualityInspection {
+  id        String @id @default(cuid())
+  batchId   String
+  batch     ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  inspector String?
+  status    QualityStatus @default(PENDING)
+  notes     String?
+  inspectedAt DateTime @default(now())
+}
+
+model Dispatch {
+  id          String @id @default(cuid())
+  number      String @unique
+  batchNumber String
+  destination String
+  quantity    Float
+  carrier     String?
+  trackingNumber String?
+  status      String @default("READY")
+  dispatchedAt DateTime?
+  createdAt   DateTime @default(now())
+}
