@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: supplysphere-web
+    runtime: docker
+    rootDir: apps/web
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
